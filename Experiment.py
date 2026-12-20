@@ -1,20 +1,31 @@
+################################################################
+# Import modules and set environment
+################################################################
+
 import numpy as np
-import linear_stability as mother
+import process_manager as father
+import os
+
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
 ################################################################
 # Define StabilityAnalysis class
 ################################################################
 
-class StabilityAnalysis(mother.LinearStability):
+class StabilityAnalysis(father.ProcessManager):
 
-    def __init__(self, AT):
+    def __init__(self):
+
         setup = {
             'N' : 200,
             'L' : 0.3,
             'kx' : np.linspace(1, 1000, 20),
             't' : 40,
             'dt' : 0.1,
-            'A_T' : AT,
+            'A_T' : np.linspace(0, 1, 40),
             'f' : 0.01,
             'T_T' : 5.1,
             'T_B' : 5,
@@ -23,12 +34,6 @@ class StabilityAnalysis(mother.LinearStability):
         }
         super().__init__(setup)
 
-    @classmethod
-    def run_sweep(cls, AT_values):
-        for at in AT_values:
-            cls(at).run()
-
-
-if __name__ == "__main__":
-    AT = np.linspace(0, 1, 40)
-    StabilityAnalysis.run_sweep(AT)
+if __name__ == "__main__": 
+    analysis = StabilityAnalysis()
+    analysis.compute()

@@ -1,3 +1,7 @@
+################################################################
+# Import modules
+################################################################
+
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.linalg import eig
@@ -17,16 +21,16 @@ class LinearStability:
     def __init__(self, setup):
 
         self.setup = setup
-        self.He = HEPAK()
+        He = HEPAK()
 
         #Thermodynamic properties from HEPAK
-        self.setup['alpha_p'] = self.He.alpha_p(self.setup['T_T'], self.setup['p0'])
-        self.setup['alpha_T'] = self.He.alpha_T(self.setup['T_T'], self.setup['p0'])
-        self.setup['cp']    =   self.He.cp(self.setup['T_T'], self.setup['p0'])
-        self.setup['kappa']  =  self.He.kappa(self.setup['T_T'], self.setup['p0'])
-        self.setup['gamma'] =   self.He.gamma(self.setup['T_T'], self.setup['p0'])
-        self.setup['lambda'] =   self.He.lam(self.setup['T_T'], self.setup['p0'])
-        self.setup['eta'] =   self.He.eta(self.setup['T_T'], self.setup['p0'])
+        self.setup['alpha_p'] = He.alpha_p(self.setup['T_T'], self.setup['p0'])
+        self.setup['alpha_T'] = He.alpha_T(self.setup['T_T'], self.setup['p0'])
+        self.setup['cp']    =   He.cp(self.setup['T_T'], self.setup['p0'])
+        self.setup['kappa']  =  He.kappa(self.setup['T_T'], self.setup['p0'])
+        self.setup['gamma'] =   He.gamma(self.setup['T_T'], self.setup['p0'])
+        self.setup['lambda'] =   He.lam(self.setup['T_T'], self.setup['p0']) 
+        self.setup['eta'] =   He.eta(self.setup['T_T'], self.setup['p0'])
 
         #Derived values
         self.setup['omega'] = 2 * pi *self.setup['f']
@@ -41,9 +45,11 @@ class LinearStability:
 
         self.T = self.base_solution.T
         self.p = self.base_solution.p + self.setup['p0']
-        self.rho = self.He.rho(self.T, self.p)
+        self.rho = He.rho(self.T, self.p)
+        self.alpha_p = He.alpha_p(self.T, self.p)
+        self.alpha_T = He.alpha_T(self.T, self.p)
 
-        #Space derivatives of base solution
+        #Space derivatives of base solution   
         self.drho_dz = self.D1 @ self.rho
         self.dT_dz = self.D1 @ self.T
         self.dp_dz = -self.rho * self.setup['g']
@@ -52,45 +58,61 @@ class LinearStability:
         self.dT_dt = self.base_solution.dT_dt
         self.dp_dt = self.base_solution.dp_dt
         time_shift = self.setup['t'] + self.setup['dt']
-        rho_shift = self.He.rho(self.base_solution.analytic_model_temp_profile(self.z, time_shift), self.base_solution.analytic_model_pressure_profile(time_shift) + self.setup['p0'])
+        rho_shift = He.rho(self.base_solution.analytic_model_temp_profile(self.z, time_shift), self.base_solution.analytic_model_pressure_profile(time_shift) + self.setup['p0'])
         self.drho_dt = (rho_shift - self.rho) / self.setup['dt']
+
+        #Precompute certain blocks of system matrix
+        self.rho_diag = np.diag(self.rho)
+        self.drho_dz_diag = np.diag(self.drho_dz)
+        self.T_diag = np.diag(self.T)
+        self.rho_dTdz_diag = np.diag(self.rho * self.dT_dz)
+        self.T_dp_dz_diag = np.diag(self.T * self.dp_dz)
+        self.dTdt_diag = np.diag(self.dT_dt)
+        self.rho_alpha_p = np.diag(self.rho * self.alpha_p)
+        self.rho_alpha_T = np.diag(self.rho * self.alpha_T)
 
         #Data acquisition and images
         self.plotter = ImagePlotter(self.setup, self.z, self.base_solution)
         self.datter = DataHandler(self.setup)
 
+        print(f"[PID {os.getpid()}] Starting AT={self.setup['A_T']:.4f}", flush=True)
+
     def nondimensionalization(self):
         pass
-        #nondimensionalization is not performed at this stage
-        
+        #nondimensionalization is not performed in this solver version
+
     def create_chebyshev_grid(self):
+
+        #Grid on [0,L]
         j = np.arange(self.setup['N'] + 1)
         xi = np.cos(np.pi * j / self.setup['N'])
         z = 0.5 * self.setup['L'] * (xi + 1.0)
-        return z
+
+        return j, xi, z
 
     def get_derivative_matricies(self):
-        j = np.arange(self.setup['N'] + 1)
-        xi = np.cos(np.pi * j / self.setup['N'])
 
+        j, xi, z = self.create_chebyshev_grid()
+
+        #Matrix for interval [-1,1]
         c = np.ones(self.setup['N'] + 1)
         c[0] = 2.0
         c[self.setup['N']] = 2.0
         c = c * (-1) ** j
-
         X = np.outer(xi, np.ones(self.setup['N'] + 1))
         dX = X - X.T
         D1_comp = np.outer(c, 1.0 / c) / (dX + np.eye(self.setup['N'] + 1))
         D1_comp = D1_comp - np.diag(np.sum(D1_comp.T, axis=0))
         D2_comp = np.dot(D1_comp, D1_comp)
 
-        z = 0.5 * self.setup['L'] * (xi + 1.0)
+        #Matrix transformed to interval [0,L]
         D1 = (2.0 / self.setup['L']) * D1_comp  
         D2 = (4.0 / self.setup['L']**2 ) * D2_comp
 
         return z, D1, D2
     
     def build_system_matrix(self, i):
+
         n_pts = self.setup['N'] + 1
         dim = 5 * n_pts  
         
@@ -105,29 +127,29 @@ class LinearStability:
         rho_slice = slice(4 * n_pts, 5 * n_pts)
         
         B[p_slice, rho_slice] = I
-        A[p_slice, ux_slice] = -1j * self.setup['kx'][i] * np.diag(self.rho)
-        A[p_slice, uz_slice] = -np.diag(self.rho) @ self.D1 - np.diag(self.drho_dz)
+        A[p_slice, ux_slice] = -1j * self.setup['kx'][i] * self.rho_diag
+        A[p_slice, uz_slice] = -self.rho_diag @ self.D1 - self.drho_dz_diag
         
-        B[ux_slice, ux_slice] = np.diag(self.rho)
+        B[ux_slice, ux_slice] = self.rho_diag
         A[ux_slice, ux_slice] = self.setup['eta'] * (self.D2 - self.setup['kx'][i]**2 * I)
         A[ux_slice, uz_slice] = self.setup['eta'] * (1j * self.setup['kx'][i] / 3.0) * self.D1
         A[ux_slice, p_slice] = -1j * self.setup['kx'][i] * I
         
-        B[uz_slice, uz_slice] = np.diag(self.rho)
+        B[uz_slice, uz_slice] = self.rho_diag
         A[uz_slice, ux_slice] = self.setup['eta'] * (1j * self.setup['kx'][i] / 3.0) * self.D1
         A[uz_slice, uz_slice] = self.setup['eta'] * ((4.0 / 3.0) * self.D2 - (self.setup['kx'][i]**2) * I)
         A[uz_slice, p_slice] = - self.D1
         A[uz_slice, rho_slice] = self.setup['g'] * I
         
-        B[T_slice, p_slice] = -self.setup['alpha_p'] * np.diag(self.T)
-        B[T_slice, T_slice] = self.setup['cp'] * np.diag(self.rho)
-        A[T_slice, uz_slice] = -self.setup['cp'] * np.diag(self.rho * self.dT_dz) + self.setup['alpha_p'] * np.diag(self.T * self.dp_dz)
+        B[T_slice, p_slice] = -self.setup['alpha_p'] * self.T_diag
+        B[T_slice, T_slice] = self.setup['cp'] * self.rho_diag
+        A[T_slice, uz_slice] = -self.setup['cp'] * self.rho_dTdz_diag + self.setup['alpha_p'] * self.T_dp_dz_diag
         A[T_slice, T_slice] = self.setup['lambda'] * (self.D2 - (self.setup['kx'][i]**2) * I) + self.setup['alpha_p'] * self.dp_dt * I
-        A[T_slice, rho_slice] = -self.setup['cp'] * np.diag(self.dT_dt)
+        A[T_slice, rho_slice] = -self.setup['cp'] * self.dTdt_diag
 
         A[rho_slice, rho_slice] = I
-        A[rho_slice, p_slice] = - np.diag(self.rho * self.He.alpha_p(self.T, self.p))
-        A[rho_slice, T_slice] = np.diag(self.rho * self.He.alpha_T(self.T, self.p))
+        A[rho_slice, p_slice] = - self.rho_alpha_p
+        A[rho_slice, T_slice] = self.rho_alpha_T
 
         for b_idx in [0, self.setup['N']]:
             for field_base in [0, n_pts, 3 * n_pts]:
@@ -139,8 +161,10 @@ class LinearStability:
         return A, B
 
     def solve_stability(self, A, B):
+
         eigenvalues, eigenvectors = eig(A, B)
         valid = np.isfinite(eigenvalues) & (np.abs(eigenvalues) < 1e5)
+
         return eigenvalues[valid], eigenvectors[:, valid]   
 
     def run(self):
@@ -151,15 +175,14 @@ class LinearStability:
 
             sorted_idx = np.argsort(np.real(eigenvalues))[::-1]
             sorted_sigma = eigenvalues[sorted_idx]
-
-            print(f"\n--- Top 10 Eigenvalues for lam_x={2 * np.pi / self.setup['kx'][i]} and AT = {self.setup['A_T']} mK ---")
-            for mode in range(min(10, len(sorted_sigma))):
-                print(f"  Mode {mode+1}: {sorted_sigma[mode]}")
-
             max_sigma = np.real(sorted_sigma[0]) if len(sorted_sigma) > 0 else 0.0
-            print(f"\nMax Growth Rate: {max_sigma:.5f}")
-            print("Status: UNSTABLE" if max_sigma > 0 else "Status: STABLE")
 
+            print(
+                f"AT={self.setup['A_T']:.4f} | lam_x={2 * np.pi / self.setup['kx'][i]:.4f} "
+                f"| max_sigma={max_sigma:.5f} | {'UNSTABLE' if max_sigma > 0 else 'STABLE'}",
+                flush=True
+            )
+    
             self.datter.save_results(self.setup['kx'][i], sorted_sigma, max_sigma)
 
             if self.setup['plot']:
@@ -182,18 +205,22 @@ class PistonEffectAnalyticSolution():
 
     @property
     def T(self):
+
         return self.analytic_model_temp_profile(self.z)
 
     @property
     def p(self):
+
         return self.analytic_model_pressure_profile()
 
     @property
     def dT_dt(self):
+
         return self.analytic_model_temp_profile(self.z, derivative=True)
 
     @property
     def dp_dt(self):
+
         return self.analytic_model_pressure_profile(derivative=True)
         
     def analytic_model_temp_profile(self, z, t=None, derivative=False):
@@ -245,10 +272,12 @@ class PistonEffectAnalyticSolution():
 class DataHandler:
 
     def __init__(self, setup):
+
         self.setup = setup
         self.stability_file, self.eigenmodes_file = self.get_output_paths()
 
     def get_output_paths(self):
+
         output_dir = os.path.join(
             "results",
             f"p0_{self.setup['p0']}_TT_{self.setup['T_T']}_TB_{self.setup['T_B']}_f_{self.setup['f']}"
@@ -261,6 +290,7 @@ class DataHandler:
         return stability_file, eigenmodes_file
 
     def append_csv(self, filename, header, rows):
+
         lock = FileLock(filename + ".lock")
 
         with lock:
@@ -276,6 +306,7 @@ class DataHandler:
                 writer.writerows(rows)
 
     def save_results(self, kx, sorted_sigma, max_sigma):
+
         # Save stability classification (0 = stable, 1 = unstable)
         self.append_csv(
             self.stability_file,
@@ -301,11 +332,13 @@ class DataHandler:
 class ImagePlotter:
 
     def __init__(self, setup, z, base_solution):
+
         self.setup = setup
         self.z = z
         self.base_solution = base_solution
 
     def plot_spectrum(self, eigenvalues):
+
         plt.figure(figsize=(8, 6))
         real_parts = np.real(eigenvalues)
         imag_parts = np.imag(eigenvalues)
@@ -325,6 +358,7 @@ class ImagePlotter:
         plt.tight_layout()
 
     def plot_top_eigenmodes(self, eigenvectors, eigenvalues, top_k=5):
+
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 6), sharey=True)
         n_pts = self.setup['N'] + 1
         sorted_idx = np.argsort(np.real(eigenvalues))[::-1]
@@ -359,6 +393,7 @@ class ImagePlotter:
         plt.tight_layout()
 
     def plot_analytical_temperature_profile(self):
+
         plt.figure(figsize=(9, 6))
         times = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
         original_t = self.setup['t']
