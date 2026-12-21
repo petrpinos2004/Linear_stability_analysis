@@ -10,6 +10,7 @@ import os
 import csv
 from filelock import FileLock
 from HEPAK_API import HEPAK
+import grafix as grafix
 
 
 ################################################################
@@ -72,7 +73,7 @@ class LinearStability:
         self.rho_alpha_T = np.diag(self.rho * self.alpha_T)
 
         #Data acquisition and images
-        self.plotter = ImagePlotter(self.setup, self.z, self.base_solution)
+        self.plotter = grafix.ImagePlotter(self.setup, self.z, self.base_solution)
         self.datter = DataHandler(self.setup)
 
         print(f"[PID {os.getpid()}] Starting AT={self.setup['A_T']:.4f}", flush=True)
@@ -323,108 +324,3 @@ class DataHandler:
                 for mode, sigma in enumerate(sorted_sigma[:10], start=1)
             ]
         )        
-
-
-################################################################
-# Define ImagePlotter class
-################################################################
-
-class ImagePlotter:
-
-    def __init__(self, setup, z, base_solution):
-
-        self.setup = setup
-        self.z = z
-        self.base_solution = base_solution
-
-    def plot_spectrum(self, eigenvalues):
-
-        plt.figure(figsize=(8, 6))
-        real_parts = np.real(eigenvalues)
-        imag_parts = np.imag(eigenvalues)
-
-        unstable = real_parts > 0
-        stable = ~unstable
-
-        plt.scatter(real_parts[stable], imag_parts[stable], color="blue", alpha=0.6, label="Stable")
-        plt.scatter(real_parts[unstable], imag_parts[unstable], color="red", alpha=0.8, s=40, label="Unstable")
-
-        plt.axvline(x=0, color="black", linestyle="--", linewidth=1)
-        plt.xlabel("Growth Rate (Re(sigma))", fontsize=12)
-        plt.ylabel("Oscillation Frequency (Im(sigma))", fontsize=12)
-        plt.title("Linear Stability Eigenvalue Spectrum", fontsize=14)
-        plt.grid(True, linestyle=":", alpha=0.7)
-        plt.legend(loc="lower left")
-        plt.tight_layout()
-
-    def plot_top_eigenmodes(self, eigenvectors, eigenvalues, top_k=5):
-
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 6), sharey=True)
-        n_pts = self.setup['N'] + 1
-        sorted_idx = np.argsort(np.real(eigenvalues))[::-1]
-
-        for i in range(min(top_k, len(sorted_idx))):
-            idx = sorted_idx[i]
-            val = eigenvalues[idx]
-
-            uz_profile = np.real(eigenvectors[n_pts : 2 * n_pts, idx])
-            T_profile = np.real(eigenvectors[3 * n_pts : 4 * n_pts, idx])
-
-            if np.max(np.abs(uz_profile)) > 0:
-                uz_profile /= np.max(np.abs(uz_profile))
-            if np.max(np.abs(T_profile)) > 0:
-                T_profile /= np.max(np.abs(T_profile))
-
-            label_str = f"Mode {i+1} ($\sigma$={val.real:.2f})"
-            ax1.plot(uz_profile, self.z, linewidth=2, label=label_str)
-            ax2.plot(T_profile, self.z, linewidth=2, label=label_str)
-
-        ax1.axvline(x=0, color="black", linestyle="--", linewidth=0.8)
-        ax1.set_ylabel("Vertical Coordinate ($z$)", fontsize=12)
-        ax1.set_xlabel("Normalized Vertical Velocity ($u_z$)", fontsize=12)
-        ax1.set_title("Vertical Velocity Eigenmodes", fontsize=13)
-        ax1.grid(True, linestyle=":", alpha=0.7)
-
-        ax2.axvline(x=0, color="black", linestyle="--", linewidth=0.8)
-        ax2.set_xlabel("Normalized Temperature Perturbation ($T$)", fontsize=12)
-        ax2.set_title("Temperature Eigenmodes", fontsize=13)
-        ax2.grid(True, linestyle=":", alpha=0.7)
-        ax2.legend(bbox_to_anchor=(1.05, 1), loc="upper left")
-        plt.tight_layout()
-
-    def plot_analytical_temperature_profile(self):
-
-        plt.figure(figsize=(9, 6))
-        times = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
-        original_t = self.setup['t']
-
-        for i, ti in enumerate(times):
-            self.setup['t'] = ti
-            Tb = self.base_solution.analytic_model_temp_profile(self.z)
-            plt.plot(self.z, Tb, linewidth=1.5, label=f"t = {ti} s")
-
-            if i == 0:
-                self.setup['t'] = original_t
-                T_main = self.base_solution.analytic_model_temp_profile(self.z)
-                plt.plot(
-                    self.z, T_main,
-                    linewidth=2.5,
-                    color='black',
-                    label=f"This stability analysis: t = {original_t} s"
-                )
-                plt.scatter(
-                    self.z, T_main,
-                    color='black',
-                    s=18,
-                    zorder=5,
-                    label=f"Grid points (N = {self.setup['N'] + 1})"
-                )
-
-        self.setup['t'] = original_t
-
-        plt.xlabel("Vertical coordinate $z$ [m]", fontsize=12)
-        plt.ylabel("$T(x,t)$ [K]", fontsize=12)
-        plt.title("Harmonic Solution and Computational Grid", fontsize=14)
-        plt.xlim(0, 0.05)
-        plt.legend(bbox_to_anchor=(1.05, 1), loc="upper left")
-        plt.tight_layout()

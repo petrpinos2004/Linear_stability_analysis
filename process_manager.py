@@ -5,12 +5,7 @@
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import linear_stability as mother
-
-################################################################
-# Define global variables
-################################################################
-
-AVAILABLE_CORES = 12  # Maximum number of cores on which simulation should run
+import grafix as grafix
 
 ################################################################
 # Define helper methods
@@ -32,9 +27,10 @@ def _compute_single(setup):
 
 class ProcessManager:
 
-    def __init__(self, setup):
+    def __init__(self, setup, cores):
 
         self.setup = setup
+        self.cores =  cores
 
     def compute(self, param_name='A_T', max_workers=None):
 
@@ -48,9 +44,21 @@ class ProcessManager:
             return
 
         if max_workers is None:
-            max_workers = min(len(values), AVAILABLE_CORES)
+            max_workers = min(len(values), self.cores)
 
         setups = [_create_setup_for_each_worker(self.setup, param_name, val) for val in values]
 
         with ProcessPoolExecutor(max_workers=max_workers) as executor:
             list(executor.map(_compute_single, setups))
+
+        self.plot()
+
+    def plot(self):
+
+        grafix.ResultPlotter(self.setup['p0'], self.setup['T_T'], self.setup['T_B'], self.setup['f'], self.setup['t'])
+        return 
+    
+    def animate(self):
+
+        return grafix.AnimationPlotter(self.setup)
+    
