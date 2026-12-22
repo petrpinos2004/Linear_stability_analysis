@@ -135,7 +135,7 @@ class ResultPlotter:
     def __init__(self, p0, TT, TB, f, t):
 
         data = pd.read_csv(f'results/p0_{p0}_TT_{TT}_TB_{TB}_f_{f}/stability_t{t}.csv')
-        output_path = f'results/p0_{p0}_TT_{TT}_TB_{TB}_f_{f}/stability_t{t}.png'
+        output_path = f'results/p0_{p0}_TT_{TT}_TB_{TB}_f_{f}/images/stability_t{t}.png'
 
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
@@ -166,6 +166,8 @@ class ResultPlotter:
 
         plt.xlabel(r'$k_x$')
         plt.ylabel(r'$A_T$ [K]')
+        plt.xlim(-1,1001)
+        plt.ylim(-0.001,1.001)
 
         plt.tight_layout()
         plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
@@ -179,13 +181,13 @@ class ResultPlotter:
 
 class AnimationPlotter:
 
-    def __init__(self, setup, A_T=0.5):
+    def __init__(self, setup, A_T=0.05):
         self.p0 = setup['p0']
         self.TT = setup['T_T']
         self.TB = setup['T_B']
         self.f = setup['f']
         self.A_T = float(np.max(setup['A_T'])) if A_T is None else float(A_T)
-        self.data_dir = f'results/p0_{self.p0}_TT_{self.TT}_TB_{self.TB}_f_{self.f}'
+        self.data_dir = f'results/p0_{self.p0}_TT_{self.TT}_TB_{self.TB}_f_{self.f}/images'
 
         # LinearStability expects a scalar A_T to compute fluid properties & 'mu'
         single_setup = setup.copy()
@@ -222,16 +224,16 @@ class AnimationPlotter:
 
     def _make_sine_frame(self, t_val, t_min, t_max, temp_path):
         t_curve = np.linspace(t_min, t_max, 500)
-        y_curve = self.A_T * np.sin(2 * np.pi * self.f * t_curve)
-        y_curr = self.A_T * np.sin(2 * np.pi * self.f * t_val)
+        y_curve = self.A_T * np.cos(2 * np.pi * self.f * t_curve)
+        y_curr = self.A_T * np.cos(2 * np.pi * self.f * t_val)
 
         fig, ax = plt.subplots(figsize=(6, 6))
         ax.plot(t_curve, y_curve, color='black', linewidth=2)
         ax.scatter([t_val], [y_curr], color='limegreen', s=120, zorder=5, edgecolor='black')
 
         ax.set_xlabel('Time $t$ [s]')
-        ax.set_ylabel('$A_T \\sin(2\\pi f t)$')
-        ax.set_title(f't = {t_val:g} s')
+        ax.set_ylabel('$A_T \\cos(2\\pi f t)$')
+        ax.set_title(f'Top plate modulation (t = {t_val:g} s)')
         ax.set_xlim(t_min, t_max)
         ax.set_ylim(-1.15 * self.A_T, 1.15 * self.A_T)
         ax.grid(True, linestyle=':', alpha=0.7)
