@@ -42,7 +42,7 @@ class StabilityAnalysis(father.ProcessManager):
         super().__init__(setup, AVAILABLE_CORES)
 
 if __name__ == "__main__":
-    t = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+    t = [5]
     for value in t: 
         analysis = StabilityAnalysis(value)
         analysis.compute()

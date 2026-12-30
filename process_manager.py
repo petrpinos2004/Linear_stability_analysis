@@ -2,23 +2,34 @@
 # Import modules
 ################################################################
 
+import os
+import tempfile
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import linear_stability as mother
 import grafix as grafix
+from filelock import FileLock
+from HEPAK_API import HEPAK
 
 ################################################################
 # Define helper methods
 ################################################################
 
+def _compute_batch(setups):
+    lock_path = os.path.join(tempfile.gettempdir(), "hepak_init.lock")
+    with FileLock(lock_path):
+        He = HEPAK()
+    try:
+        analysis = mother.LinearStability(setups[0], He=He)
+        for setup in setups:
+            analysis.run(setup)
+    finally:
+        He.close()
+
 def _create_setup_for_each_worker(base_setup, param_name, value):
     setup = base_setup.copy()
     setup[param_name] = float(value)
     return setup
-
-def _compute_single(setup):
-    analysis = mother.LinearStability(setup)
-    analysis.run()
 
 
 ################################################################
@@ -40,7 +51,7 @@ class ProcessManager:
             raise ValueError(f"No values provided for '{param_name}'. Check computation inputs!")
 
         if values.size == 1:
-            _compute_single(_create_setup_for_each_worker(self.setup, param_name, values[0]))
+            _compute_batch([_create_setup_for_each_worker(self.setup, param_name, values[0])])
             return
 
         if max_workers is None:
@@ -48,8 +59,9 @@ class ProcessManager:
 
         setups = [_create_setup_for_each_worker(self.setup, param_name, val) for val in values]
 
+        batches = np.array_split(setups, max_workers)
         with ProcessPoolExecutor(max_workers=max_workers) as executor:
-            list(executor.map(_compute_single, setups))
+            list(executor.map(_compute_batch, batches))
 
         self.plot()
 

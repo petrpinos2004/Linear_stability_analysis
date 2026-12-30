@@ -19,19 +19,23 @@ import grafix as grafix
 
 class LinearStability:
 
-    def __init__(self, setup):
+    def __init__(self, setup, He=None):
 
-        self.setup = setup
-        He = HEPAK()
+        self.setup = setup.copy()
+        if He is None:
+            self.He = HEPAK()
+            print(f"[PID {os.getpid()}] had to create its own HEPAK object!", flush=True)
+        else:
+            self.He = He
 
         #Thermodynamic properties from HEPAK
-        self.setup['alpha_p'] = He.alpha_p(self.setup['T_T'], self.setup['p0'])
-        self.setup['alpha_T'] = He.alpha_T(self.setup['T_T'], self.setup['p0'])
-        self.setup['cp']    =   He.cp(self.setup['T_T'], self.setup['p0'])
-        self.setup['kappa']  =  He.kappa(self.setup['T_T'], self.setup['p0'])
-        self.setup['gamma'] =   He.gamma(self.setup['T_T'], self.setup['p0'])
-        self.setup['lambda'] =   He.lam(self.setup['T_T'], self.setup['p0']) 
-        self.setup['eta'] =   He.eta(self.setup['T_T'], self.setup['p0'])
+        self.setup['alpha_p'] = self.He.alpha_p(self.setup['T_T'], self.setup['p0'])
+        self.setup['alpha_T'] = self.He.alpha_T(self.setup['T_T'], self.setup['p0'])
+        self.setup['cp']    =   self.He.cp(self.setup['T_T'], self.setup['p0'])
+        self.setup['kappa']  =  self.He.kappa(self.setup['T_T'], self.setup['p0'])
+        self.setup['gamma'] =   self.He.gamma(self.setup['T_T'], self.setup['p0'])
+        self.setup['lambda'] =   self.He.lam(self.setup['T_T'], self.setup['p0']) 
+        self.setup['eta'] =   self.He.eta(self.setup['T_T'], self.setup['p0'])
 
         #Derived values
         self.setup['omega'] = 2 * pi *self.setup['f']
@@ -39,27 +43,29 @@ class LinearStability:
         self.setup['tau_D'] = self.setup['delta_diff']**2 / self.setup['kappa']
         self.setup['mu'] = (self.setup['gamma'] - 1) / self.setup['L'] * sqrt(2 * self.setup['kappa'] / self.setup['omega'])
         self.setup['g'] = 9.81
-       
-        #Base solution from analytical model
         self.z, self.D1, self.D2 = self.get_derivative_matricies()
+
+    def case_specific_properties(self):
+
+        #Base solution from analytical model
         self.base_solution = PistonEffectAnalyticSolution(self.setup, self.z)
 
         self.T = self.base_solution.T
         self.p = self.base_solution.p + self.setup['p0']
-        self.rho = He.rho(self.T, self.p)
-        self.alpha_p = He.alpha_p(self.T, self.p)
-        self.alpha_T = He.alpha_T(self.T, self.p)
+        self.rho = self.He.rho(self.T, self.p)
+        self.alpha_p = self.He.alpha_p(self.T, self.p)
+        self.alpha_T = self.He.alpha_T(self.T, self.p)
 
         #Space derivatives of base solution   
         self.drho_dz = self.D1 @ self.rho
         self.dT_dz = self.D1 @ self.T
-        self.dp_dz = -self.rho * self.setup['g']
+        self.dp_dz = self.rho * self.setup['g']
 
         #Time derivatives of base solution
         self.dT_dt = self.base_solution.dT_dt
         self.dp_dt = self.base_solution.dp_dt
         time_shift = self.setup['t'] + self.setup['dt']
-        rho_shift = He.rho(self.base_solution.analytic_model_temp_profile(self.z, time_shift), self.base_solution.analytic_model_pressure_profile(time_shift) + self.setup['p0'])
+        rho_shift = self.He.rho(self.base_solution.analytic_model_temp_profile(self.z, time_shift), self.base_solution.analytic_model_pressure_profile(time_shift) + self.setup['p0'])
         self.drho_dt = (rho_shift - self.rho) / self.setup['dt']
 
         #Precompute certain blocks of system matrix
@@ -149,8 +155,8 @@ class LinearStability:
         A[T_slice, rho_slice] = -self.setup['cp'] * self.dTdt_diag
 
         A[rho_slice, rho_slice] = I
-        A[rho_slice, p_slice] = - self.rho_alpha_p
-        A[rho_slice, T_slice] = self.rho_alpha_T
+        A[rho_slice, p_slice] = self.rho_alpha_T
+        A[rho_slice, T_slice] = -self.rho_alpha_p
 
         for b_idx in [0, self.setup['N']]:
             for field_base in [0, n_pts, 3 * n_pts]:
@@ -168,7 +174,11 @@ class LinearStability:
 
         return eigenvalues[valid], eigenvectors[:, valid]   
 
-    def run(self):
+    def run(self, setup=None):
+
+        if setup is not None:
+            self.setup.update(setup)
+        self.case_specific_properties()
 
         for i in range(len(self.setup['kx'])):
             A, B = self.build_system_matrix(i)
