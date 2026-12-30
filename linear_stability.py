@@ -4,7 +4,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.linalg import eig
+from scipy.linalg import eig, eigvals
 from math import *
 import os
 import csv
@@ -155,8 +155,8 @@ class LinearStability:
         A[T_slice, rho_slice] = -self.setup['cp'] * self.dTdt_diag
 
         A[rho_slice, rho_slice] = I
-        A[rho_slice, p_slice] = self.rho_alpha_T
-        A[rho_slice, T_slice] = -self.rho_alpha_p
+        A[rho_slice, p_slice] = -self.rho_alpha_T
+        A[rho_slice, T_slice] = self.rho_alpha_p
 
         for b_idx in [0, self.setup['N']]:
             for field_base in [0, n_pts, 3 * n_pts]:
@@ -169,10 +169,15 @@ class LinearStability:
 
     def solve_stability(self, A, B):
 
-        eigenvalues, eigenvectors = eig(A, B)
+        if self.setup['plot']:
+            eigenvalues, eigenvectors = eig(A, B, check_finite=False)
+        else:
+            eigenvalues = eigvals(A, B, check_finite=False)
+            eigenvectors = None
+
         valid = np.isfinite(eigenvalues) & (np.abs(eigenvalues) < 1e5)
 
-        return eigenvalues[valid], eigenvectors[:, valid]   
+        return eigenvalues[valid], (eigenvectors[:, valid] if eigenvectors is not None else None)   
 
     def run(self, setup=None):
 
