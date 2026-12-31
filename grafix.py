@@ -119,7 +119,7 @@ class ImagePlotter:
         plt.tight_layout()
         if save:
             save_path = (
-                f"results/p0_{self.setup['p0']}_TT_{self.setup['T_T']}"
+                f"results2/p0_{self.setup['p0']}_TT_{self.setup['T_T']}"
                 f"_TB_{self.setup['T_B']}_f_{self.setup['f']}/profile_t{self.setup['t']}.png"
             )
             os.makedirs(os.path.dirname(save_path), exist_ok=True)
@@ -134,8 +134,8 @@ class ResultPlotter:
 
     def __init__(self, p0, TT, TB, f, t):
 
-        data = pd.read_csv(f'results/p0_{p0}_TT_{TT}_TB_{TB}_f_{f}/stability_t{t}.csv')
-        output_path = f'results/p0_{p0}_TT_{TT}_TB_{TB}_f_{f}/images/stability_t{t}.png'
+        data = pd.read_csv(f'results2/p0_{p0}_TT_{TT}_TB_{TB}_f_{f}/stability_t{t}.csv')
+        output_path = f'results2/p0_{p0}_TT_{TT}_TB_{TB}_f_{f}/images/stability_t{t}.png'
 
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
@@ -187,7 +187,7 @@ class AnimationPlotter:
         self.TB = setup['T_B']
         self.f = setup['f']
         self.A_T = float(np.max(setup['A_T'])) if A_T is None else float(A_T)
-        self.data_dir = f'results/p0_{self.p0}_TT_{self.TT}_TB_{self.TB}_f_{self.f}/images'
+        self.data_dir = f'results2/p0_{self.p0}_TT_{self.TT}_TB_{self.TB}_f_{self.f}/images'
 
         # LinearStability expects a scalar A_T to compute fluid properties & 'mu'
         single_setup = setup.copy()

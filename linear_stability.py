@@ -149,8 +149,8 @@ class LinearStability:
         A[T_slice, rho_slice] = -self.setup['cp'] * self.dTdt_diag
 
         A[rho_slice, rho_slice] = I
-        A[rho_slice, p_slice] = - self.rho_alpha_p
-        A[rho_slice, T_slice] = self.rho_alpha_T
+        A[rho_slice, p_slice] = - self.rho_alpha_T
+        A[rho_slice, T_slice] = self.rho_alpha_p
 
         for b_idx in [0, self.setup['N']]:
             for field_base in [0, n_pts, 3 * n_pts]:
@@ -280,7 +280,7 @@ class DataHandler:
     def get_output_paths(self):
 
         output_dir = os.path.join(
-            "results",
+            "results2",
             f"p0_{self.setup['p0']}_TT_{self.setup['T_T']}_TB_{self.setup['T_B']}_f_{self.setup['f']}"
         )
         os.makedirs(output_dir, exist_ok=True)
